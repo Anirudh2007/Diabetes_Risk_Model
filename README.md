@@ -1,3 +1,5 @@
+> **For learning only. This is not a medical device and not advice.** This project is being rebuilt this week, so parts of this page describe the old version.
+
 # Diabetes Risk Prediction Model
 
 A **production-ready probabilistic classifier** for predicting diabetes risk from patient clinical features. Built from first principles using **Gaussian Bayes' theorem** and deployed as both a command-line tool and interactive Flask web application.

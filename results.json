@@ -1,0 +1,197 @@
+{
+ "rows": 768,
+ "had_diabetes": 268,
+ "train_rows": 537,
+ "test_rows": 231,
+ "test_had_diabetes": 81,
+ "missing": {
+  "Pregnancies": 0,
+  "Glucose": 5,
+  "BloodPressure": 35,
+  "SkinThickness": 227,
+  "Insulin": 374,
+  "BMI": 11,
+  "DiabetesPedigreeFunction": 0,
+  "Age": 0
+ },
+ "settings": {
+  "fill": "median",
+  "shrink": 0.6,
+  "cutoff": 0.275
+ },
+ "cross_validation": {
+  "bayes": {
+   "auc_mean": 0.825574679943101,
+   "auc_sd": 0.030452640193950487,
+   "log_loss_mean": 0.5087590214095579,
+   "cutoff": 0.275
+  },
+  "logistic": {
+   "auc_mean": 0.8293013615118879,
+   "auc_sd": 0.03262461758308781,
+   "log_loss_mean": 0.48532531269350293,
+   "cutoff": 0.375
+  },
+  "glucose_only": {
+   "auc_mean": 0.788162263767527,
+   "auc_sd": 0.03921075100501924,
+   "log_loss_mean": 0.5166120062546394,
+   "cutoff": 0.4
+  }
+ },
+ "test": {
+  "bayes": {
+   "auc": 0.8246090534979423,
+   "brier": 0.16956439240490462,
+   "at_chosen_cutoff": {
+    "cutoff": 0.275,
+    "found": 64,
+    "missed": 17,
+    "false_alarms": 45,
+    "cleared": 105,
+    "accuracy": 0.7316017316017316,
+    "sensitivity": 0.7901234567901234,
+    "specificity": 0.7,
+    "precision": 0.5871559633027523
+   },
+   "at_half": {
+    "cutoff": 0.5,
+    "found": 47,
+    "missed": 34,
+    "false_alarms": 24,
+    "cleared": 126,
+    "accuracy": 0.7489177489177489,
+    "sensitivity": 0.5802469135802469,
+    "specificity": 0.84,
+    "precision": 0.6619718309859155
+   },
+   "interval_95": {
+    "auc": [
+     0.770476832004574,
+     0.876591021545234
+    ],
+    "brier": [
+     0.1384024188239772,
+     0.20192621354414558
+    ],
+    "accuracy": [
+     0.6753246753246753,
+     0.7922077922077922
+    ],
+    "sensitivity": [
+     0.695112323491656,
+     0.8765432098765432
+    ],
+    "specificity": [
+     0.6258969598514736,
+     0.7735945980873611
+    ],
+    "precision": [
+     0.49137931034482757,
+     0.6806767387806186
+    ]
+   },
+   "calibration": [
+    {
+     "patients": 47,
+     "mean_score": 0.020860050072268228,
+     "had_diabetes": 0.02127659574468085
+    },
+    {
+     "patients": 46,
+     "mean_score": 0.09703013261880017,
+     "had_diabetes": 0.15217391304347827
+    },
+    {
+     "patients": 46,
+     "mean_score": 0.2564071790988742,
+     "had_diabetes": 0.34782608695652173
+    },
+    {
+     "patients": 46,
+     "mean_score": 0.5207804846388928,
+     "had_diabetes": 0.5434782608695652
+    },
+    {
+     "patients": 46,
+     "mean_score": 0.8514345557969467,
+     "had_diabetes": 0.6956521739130435
+    }
+   ]
+  },
+  "logistic": {
+   "auc": 0.8390946502057613,
+   "brier": 0.16300356708370606,
+   "at_chosen_cutoff": {
+    "cutoff": 0.375,
+    "found": 54,
+    "missed": 27,
+    "false_alarms": 26,
+    "cleared": 124,
+    "accuracy": 0.7705627705627706,
+    "sensitivity": 0.6666666666666666,
+    "specificity": 0.8266666666666667,
+    "precision": 0.675
+   },
+   "at_half": {
+    "cutoff": 0.5,
+    "found": 41,
+    "missed": 40,
+    "false_alarms": 22,
+    "cleared": 128,
+    "accuracy": 0.7316017316017316,
+    "sensitivity": 0.5061728395061729,
+    "specificity": 0.8533333333333334,
+    "precision": 0.6507936507936508
+   }
+  },
+  "glucose_only": {
+   "auc": 0.796872427983539,
+   "brier": 0.17573879553106472,
+   "at_chosen_cutoff": {
+    "cutoff": 0.4,
+    "found": 46,
+    "missed": 35,
+    "false_alarms": 33,
+    "cleared": 117,
+    "accuracy": 0.7056277056277056,
+    "sensitivity": 0.5679012345679012,
+    "specificity": 0.78,
+    "precision": 0.5822784810126582
+   },
+   "at_half": {
+    "cutoff": 0.5,
+    "found": 38,
+    "missed": 43,
+    "false_alarms": 18,
+    "cleared": 132,
+    "accuracy": 0.7359307359307359,
+    "sensitivity": 0.4691358024691358,
+    "specificity": 0.88,
+    "precision": 0.6785714285714286
+   }
+  },
+  "always_no": {
+   "auc": 0.5,
+   "brier": 0.22770023238173417,
+   "at_half": {
+    "cutoff": 0.5,
+    "found": 0,
+    "missed": 81,
+    "false_alarms": 0,
+    "cleared": 150,
+    "accuracy": 0.6493506493506493,
+    "sensitivity": 0.0,
+    "specificity": 1.0,
+    "precision": null
+   }
+  }
+ },
+ "logistic_minus_bayes_auc": {
+  "difference": 0.014485596707819015,
+  "interval_95": [
+   -0.001327003264089299,
+   0.03007250563746145
+  ]
+ }
+}
