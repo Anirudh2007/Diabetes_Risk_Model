@@ -1,0 +1,24 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.txt playwright==1.63.0
+      - run: playwright install --with-deps chromium
+      # Test the committed files first. The two scripts below write them again.
+      - run: python -m pytest
+      - run: python train.py
+      - run: python evaluate.py
