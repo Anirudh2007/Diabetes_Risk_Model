@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Diabetes risk model: see how it decides</title>
+<meta name="description" content="Read ten rows of a public dataset, guess what was recorded, and compare with a small diabetes model. Then see how it decides and who it gets wrong. For learning only, not medical advice.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f7b42c'/%3E%3Cpath d='M7 32c0-10 1-14 4-15a5 5 0 1 1 3 0c3 1 4 5 4 15Z' fill='%232438b8'/%3E%3Cpath d='M16 32c0-9 1-12 4-13a5 5 0 1 1 3 0l4-7 2 1-4 9 1 10Z' fill='%23b3142f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="warning" aria-label="Warning">
+  <p><strong>For learning only.</strong> This is not a medical device, and nothing here is advice or a diagnosis. Do not enter your own results. Talk to a doctor about your health.</p>
+</aside>
+
+<header>
+  <nav aria-label="Links">
+    <a href="https://anirudhjain.dev/">Anirudh Jain</a>
+    <a href="https://github.com/Anirudh2007/Diabetes_Risk_Model">Code on GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="game" aria-labelledby="game-title">
+    <div class="intro">
+      <h1 id="game-title">You vs the diabetes model</h1>
+      <p class="lead">Each card is a woman from a public research dataset. Was diabetes recorded for her? It was for about one in three.</p>
+    </div>
+
+    <div class="card" id="card">
+      <noscript><p>This page needs JavaScript. All of it runs in the browser and nothing is sent anywhere.</p></noscript>
+      <div class="card-head">
+        <h2 id="turn" tabindex="-1"></h2>
+        <p id="score"></p>
+      </div>
+      <dl id="facts"></dl>
+      <p class="facts-key">Stroke: middle of the 537 training patients</p>
+      <div class="answers" id="answers">
+        <button type="button" class="say-yes" id="say-yes">With diabetes</button>
+        <button type="button" class="say-no" id="say-no">Without diabetes</button>
+      </div>
+      <div id="reveal" hidden>
+        <p id="record"></p>
+        <p id="verdict"></p>
+        <button type="button" id="next">Next woman</button>
+      </div>
+      <div id="end" hidden>
+        <p id="end-text"></p>
+        <p>The ten were drawn at random with a fixed seed, in the same mix of right and wrong answers that the model has over all 231 test patients.</p>
+        <p class="end-actions"><button type="button" id="again">Play again</button> <a href="#crowd">Meet all 231</a></p>
+      </div>
+      <p class="vh" id="said" aria-live="assertive"></p>
+    </div>
+
+    <svg id="queue" aria-hidden="true"></svg>
+    <p class="rows-note">Rows from a public research dataset. This is a game about the model. It does not teach diagnosis.</p>
+  </section>
+
+  <section class="tool" aria-labelledby="hills-title">
+    <div class="tool-head">
+      <h2 id="hills-title">One woman, two hills</h2>
+      <p class="lead">She is made up. Each hill shows how common a value is in one group. Where she stands, the model compares the two heights.</p>
+    </div>
+    <div class="patient">
+      <div class="patient-head">
+        <h3>Her measurements</h3>
+        <button type="button" id="reset">Reset</button>
+        <span class="skip-head" aria-hidden="true">Not measured</span>
+      </div>
+      <div id="inputs"></div>
+    </div>
+
+    <div class="output">
+      <p class="shares"><span>Model's output <strong id="output"></strong></span> <span id="other"></span></p>
+      <div class="bar" aria-hidden="true"><i id="share"></i><b id="tick"></b></div>
+      <p id="output-text"></p>
+    </div>
+
+    <div class="picture">
+      <div class="controls">
+        <label for="measure">Hills for</label>
+        <select id="measure"></select>
+        <fieldset class="switch">
+          <legend class="vh">What the hills take into account</legend>
+          <label><input type="radio" name="view" value="together" checked><span>with the other seven</span></label>
+          <label><input type="radio" name="view" value="alone"><span>on its own</span></label>
+        </fieldset>
+        <p class="key"><span><i class="no"></i>no diabetes</span> <span><i class="yes"></i>diabetes</span></p>
+      </div>
+      <svg id="curves" aria-hidden="true"></svg>
+      <p id="curves-text"></p>
+      <p class="soft" id="curves-note"></p>
+    </div>
+  </section>
+
+  <section class="crowd" id="crowd" aria-labelledby="cutoff-title">
+    <h2 id="cutoff-title">Who it gets wrong</h2>
+    <p class="lead">Each figure is one of 231 real patients held out of training. She stands where the model put her. A hand goes up when the model says "diabetes". Move the cut-off and see who changes.</p>
+    <div class="controls">
+      <label for="cutoff">Cut-off <output id="cutoff-value" for="cutoff" aria-live="off"></output></label>
+      <button type="button" id="cutoff-model"></button>
+      <button type="button" id="cutoff-half">50%</button>
+      <p id="cutoff-text"></p>
+    </div>
+    <div id="people">
+      <p class="counts"><span><strong id="missed"></strong> missed</span> <span><strong id="found"></strong> found</span></p>
+      <svg id="with" aria-hidden="true"></svg>
+      <p class="counts"><span><strong id="cleared"></strong> cleared</span> <span><strong id="false_alarms"></strong> false alarms</span></p>
+      <svg id="without" aria-hidden="true"></svg>
+    </div>
+    <input type="range" id="cutoff" min="0" max="1" step="0.025">
+    <p class="ends" aria-hidden="true"><span>0%</span><span>Model's output</span><span>100%</span></p>
+<p class="key figures"><span data-figure="yes">81 with diabetes</span> <span data-figure="no">150 without</span> <span data-figure="blank on">the model says "diabetes"</span> <span data-figure="yes wrong">the model is wrong</span></p>
+  </section>
+
+  <section class="blue" aria-labelledby="moves-title">
+    <h2 id="moves-title">What moves the output</h2>
+    <p class="lead">Each bar covers every output that one measurement can give while the other seven stay as they are. The numbers at its ends are the values that give the lowest and the highest output. This is arithmetic in the model, not a cause of diabetes.</p>
+    <ol id="moves"></ol>
+    <p class="ends moves-ends" aria-hidden="true"><span>0%</span><span>Model's output</span><span>100%</span></p>
+  </section>
+
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <div class="columns">
+      <ol>
+        <li>537 patients are used for training. They are split into two groups: those with diabetes and those without.</li>
+        <li>For each group the model stores the average of the eight measurements, how much they spread, and how they rise and fall together. That gives one bell-shaped cloud per group.</li>
+        <li>For a new patient, the model checks how common those eight values are in each group.</li>
+        <li>It also counts that about a third of the training patients had diabetes. Bayes' rule joins the two into one probability.</li>
+        <li>A value that was not measured is replaced by the middle training value.</li>
+      </ol>
+      <div>
+        <h3>Limits</h3>
+        <ul>
+          <li>In these data, "diabetes" means that signs of it were found at a survey examination or in routine care. The dataset's notes do not say if that was before or after these measurements.</li>
+          <li>At its own cut-off of 27.5% the model misses 17 of the 81 test patients with diabetes and raises 45 false alarms.</li>
+          <li>The data are 768 women of Pima heritage, aged 21 or over, who lived near Phoenix, Arizona. The results do not carry over to other people.</li>
+          <li>A plain logistic regression does as well or slightly better on the same test patients. This model is here because its workings can be drawn.</li>
+          <li>High outputs run too high. In the top fifth of test patients the average output was 85%, but 70% had diabetes.</li>
+          <li>Insulin was not measured for 374 of the 768 patients, so almost half of the insulin values it uses are filled in.</li>
+        </ul>
+      </div>
+    </div>
+    <p>Everything runs in this page. No value leaves the browser. <a href="https://github.com/Anirudh2007/Diabetes_Risk_Model">The code, the tests and the full results are on GitHub.</a></p>
+  </section>
+</main>
+
+<p class="vh" id="announce" aria-live="polite"></p>
+
+<p class="stuck" id="stuck">This page has not finished loading. Check your connection and reload it.</p>
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script src="people.js"></script>
+<script src="app.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
