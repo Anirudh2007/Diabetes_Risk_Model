@@ -1,688 +1,104 @@
-> **For learning only. This is not a medical device and not advice.** This project is being rebuilt this week, so parts of this page describe the old version.
+# Diabetes risk model
 
-# Diabetes Risk Prediction Model
+> **For learning only.** This is not a medical device, and nothing here is advice or a diagnosis. Do not enter your own results. Talk to a doctor about your health.
 
-A **production-ready probabilistic classifier** for predicting diabetes risk from patient clinical features. Built from first principles using **Gaussian Bayes' theorem** and deployed as both a command-line tool and interactive Flask web application.
+A small model that turns eight measurements into a probability of diabetes, and a web page where a visitor guesses against the model and then sees how it decides. On 231 patients it had not seen in training, it finds 64 of the 81 who have diabetes, misses 17 and raises 45 false alarms.
 
-**Key Features:**
-- 🔬 **From-scratch Bayesian classifier** implementing QDA (Quadratic Discriminant Analysis) with full mathematical rigor
-- 🩺 **8-dimensional prediction** using clinical biomarkers (glucose, BMI, blood pressure, insulin, etc.)
-- 🧹 **Production-grade data cleaning** with Gaussian imputation and log-transforms
-- 🚀 **Dual interface:** CLI for batch evaluation + Flask web UI for real-time predictions
-- 📊 **Comprehensive evaluation** with sensitivity/specificity/precision metrics
-- ✅ **Reproducible results** with fixed random seeds and stratified splitting
+Live demo: https://anirudh2007.github.io/Diabetes_Risk_Model/
 
----
+![The page as a printed poster: a crowd of drawn women, and a card with eight measurements to guess from](docs/screenshot.png)
 
-## 🎯 Motivation & Problem Statement
+The page has four parts: ten test patients to guess, one made-up patient standing on the two curves, all 231 test patients around a movable cut-off, and what moves the output. The ten are drawn with a fixed seed in the same mix of right and wrong answers that the model has on the whole test set. The model gets 7 of them right.
 
-### Why This Matters
+## Results
 
-Diabetes is a silent epidemic affecting **537 million adults globally** (IDF, 2021). Early detection dramatically improves patient outcomes, but:
+Python trains on 537 patients. The other 231 are used only to test it. The model says "diabetes" when its output is 27.5% or more.
 
-- **Manual screening is time-consuming** — physicians must evaluate multiple biomarkers
-- **Access is limited** — many patients lack early warning signs or routine care
-- **Interpretability matters** — doctors need to understand *why* a risk assessment was made
+| Measure | Result | 95% interval | Meaning |
+| --- | --- | --- | --- |
+| Sensitivity | 79.0% | 69.5% to 87.7% | Patients with diabetes that it finds |
+| Specificity | 70.0% | 62.6% to 77.4% | Patients without diabetes that it clears |
+| Precision | 58.7% | 49.1% to 68.1% | "Diabetes" answers that are right |
+| Accuracy | 73.2% | 67.5% to 79.2% | All answers that are right |
+| ROC AUC | 0.825 | 0.770 to 0.877 | How well it puts patients in order. 0.5 is guessing, 1 is perfect |
+| Brier score | 0.170 | 0.138 to 0.202 | Average squared error of the probability. Lower is better |
 
-This project demonstrates that **machine learning can democratize risk assessment** using widely-available clinical measurements.
+The intervals come from drawing the 231 test patients again 2,000 times.
 
-### What This Project Does
+**Logistic regression does as well or slightly better.** The table uses the same split and the same preprocessing for every model.
 
-We train a **Gaussian Bayes classifier** on the UCI Pima Indians Diabetes Dataset to predict whether a patient has diabetes based on 8 clinical features. The model estimates **posterior probability P(Diabetic | features)**, allowing both binary classification and risk stratification.
+| Model | AUC | Brier | Cut-off | Missed | False alarms | Accuracy | Accuracy at 50% |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| This model | 0.825 | 0.170 | 27.5% | 17 | 45 | 73.2% | 74.9% |
+| Logistic regression | 0.839 | 0.163 | 37.5% | 27 | 26 | 77.1% | 73.2% |
+| Glucose alone | 0.797 | 0.176 | 40.0% | 35 | 33 | 70.6% | 73.6% |
+| Always "no diabetes" | 0.500 | 0.228 | none | 81 | 0 | 64.9% | 64.9% |
 
-**Why Bayesian methods?**
-- Probabilistic output (not just binary labels) — better for medical applications
-- Interpretable decision boundaries — easy to explain to doctors
-- Theoretically sound — Bayes' theorem is the gold standard for classification
-- Efficient training — no iterative optimization needed
+Each model's cut-off was chosen on its own training scores, so missed cases and false alarms trade off differently in each row. The AUC gap to logistic regression is 0.014, with an interval from -0.001 to 0.030, so it could be chance. Cross-validation on the training patients points the same way: log loss 0.509 here and 0.485 for logistic regression (lower is better). The Gaussian model stays because each step of it can be drawn.
 
----
+**High outputs run too high.** In the fifth of test patients with the highest outputs, the average output was 85%, but 70% had diabetes. The middle fifth goes the other way: 26% on average, and 35% had diabetes.
 
-## 🏗️ Technical Architecture
+## How it works
 
-### Data Pipeline
+1. **Split.** 70% of patients for training, 30% for the test, with the same share of diabetes in both.
+2. **Prepare.** A 0 for glucose, blood pressure, skin fold, insulin or BMI means "not measured". It is replaced by the training median. Pregnancies and insulin are logged, because a few values are very large. Then all columns go on one scale.
+3. **Fit.** For each group, with and without diabetes, NumPy works out the averages and the covariance matrix: how the measurements spread and move together.
+4. **Predict.** Bayes' rule compares how well a patient fits each group. The sums use logs, so very small numbers do not round to 0.
 
-```
-Raw CSV
-   ↓
-[1] Load & Validate Schema
-   ↓
-[2] Impute Zeros (Gaussian noise)
-   ↓
-[3] Log-Transform Skewed Features
-   ↓
-[4] Integrity Checks (NaN, Inf, ranges)
-   ↓
-[5] Stratified 70-30 Train-Test Split
-   ↓
-Cleaned Feature Matrices (X_train, X_test, y_train, y_test)
-```
+This is a Gaussian Bayes classifier, also called quadratic discriminant analysis (QDA). It is not Naive Bayes, which treats the measurements as unrelated within each group.
 
-### Model Architecture
+The fill method, the cut-off, and how far each covariance is pulled towards a shape where the measurements do not move together (60%) were chosen by cross-validation on the training patients only. Every average is worked out again inside each fold.
 
-**Class-Conditional Gaussian Model:**
-
-For each class *k* ∈ {0: Non-Diabetic, 1: Diabetic}, we fit a **multivariate normal distribution**:
-
-```
-P(x | class=k) = N(x; μₖ, Σₖ)
-```
-
-Where:
-- **μₖ** = 8D mean vector (learned from training data)
-- **Σₖ** = 8×8 covariance matrix (captures feature correlations within each class)
-
-**Inference via Bayes' Theorem:**
-
-Given a patient's feature vector **x**:
-
-```
-P(Diabetic | x) = P(x | Diabetic) · P(Diabetic)
-                  ───────────────────────────────────
-                        P(x)
-```
-
-Where:
-- **P(x | Diabetic)** = class-conditional likelihood (multivariate Gaussian PDF)
-- **P(Diabetic)** = class prior (from training set frequencies)
-- **P(x)** = marginal likelihood (computed via law of total probability)
-
-**Numerical Stability:**
-
-To prevent underflow in 8D probability space, we compute everything in **log-space** using `log-sum-exp` trick:
-
-```python
-log P(Diabetic | x) = log(P(x|1)·P(1)) - log_sum_exp(log(P(x|0)·P(0)), log(P(x|1)·P(1)))
-```
-
-### Decision Rule
-
-At **decision threshold = 0.5**:
-- If P(Diabetic | x) ≥ 0.5 → predict "Diabetic" (higher risk)
-- If P(Diabetic | x) < 0.5 → predict "Non-Diabetic" (lower risk)
-
-The probability itself can be used for **risk stratification** (e.g., P > 0.8 = very high risk).
-
----
-
-## 📊 Dataset
-
-**Source:** UCI Machine Learning Repository — [Pima Indians Diabetes Dataset](https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database)
-
-| Property | Value |
-|----------|-------|
-| **Total Samples** | 768 |
-| **Training Samples** | 538 (70%) |
-| **Testing Samples** | 230 (30%) |
-| **Features** | 8 clinical biomarkers |
-| **Target Classes** | 2 (Diabetic: Yes/No) |
-| **Class Imbalance** | 34.9% diabetic, 65.1% non-diabetic |
-
-### Features (8D)
-
-| Feature | Unit | Description | Preprocessing |
-|---------|------|-------------|---|
-| **Pregnancies** | count | Number of pregnancies | Log-transform (right-skewed) |
-| **Glucose** | mg/dL | Plasma glucose (fasting) | Gaussian imputation on zeros |
-| **BloodPressure** | mm Hg | Diastolic blood pressure | Gaussian imputation on zeros |
-| **SkinThickness** | mm | Triceps skin fold thickness | Gaussian imputation on zeros |
-| **Insulin** | mu U/ml | 2-hour serum insulin | Log-transform + Gaussian imputation |
-| **BMI** | — | Body mass index (weight/height²) | Gaussian imputation on zeros |
-| **DiabetesPedigreeFunction** | — | Family history score (0-1) | No transformation |
-| **Age** | years | Age at time of measurement | No transformation |
-
-### Data Quality Issues & Solutions
-
-**Problem:** Dataset contains **biologically impossible zeros** (e.g., Glucose = 0 is invalid for a living person)
-
-**Solution:** **Gaussian Imputation**
-- For each invalid-zero column, replace with: μ + ε, where:
-  - μ = mean of non-zero values in that column
-  - ε ~ N(0, 0.1) = small Gaussian noise
-- This preserves realistic variance while respecting the learned feature distribution
-
-**Problem:** Pregnancies and Insulin are **right-skewed** (long tail toward high values)
-
-**Solution:** **Log-Transform**
-- Apply log(x + 1) to prevent log(0) and improve Gaussian assumption
-- More robust Bayes classifier assumes Gaussian-distributed features
-
----
-
-## 📈 Results & Performance
-
-### Test Set Evaluation (threshold = 0.5)
-
-**Model Performance:**
-
-| Metric | Value | Interpretation |
-|--------|-------|---|
-| **Accuracy** | 78.7% | Correct predictions overall |
-| **Sensitivity (Recall)** | 65.2% | Of actual diabetic patients, we catch 65% |
-| **Specificity** | 86.3% | Of non-diabetic patients, we correctly identify 86% |
-| **Precision** | 73.7% | Of positive predictions, 74% are truly diabetic |
-
-### Confusion Matrix
-
-```
-                    Predicted Negative    Predicted Positive
-Actual Negative     TN = 162              FP = 26
-Actual Positive     FN = 16               TP = 26
-```
-
-### Key Insights
-
-- ✅ **High specificity (86.3%)** — fewer false alarms for healthy patients
-- ⚠️ **Room for improvement in sensitivity (65.2%)** — some diabetic patients missed
-- 💡 **Better precision than recall** — when we predict positive, it's usually correct
-- 🎯 **Threshold trade-off:** At 0.5, we optimize balanced classification. Lower threshold → more sensitive, more false positives. Higher threshold → more specific, more false negatives.
-
-### What This Means Clinically
-
-- For a **screening application** (maximize sensitivity): Lower decision threshold to catch more at-risk patients, accept higher false-positive rate
-- For a **diagnostic application** (maximize specificity): Keep threshold at 0.5 or higher, reduce unnecessary interventions
-
----
-
-## 🛠️ Tech Stack
-
-| Component | Technology | Why? |
-|-----------|-----------|------|
-| **Core ML** | NumPy, SciPy | Numerical computing, multivariate distributions |
-| **Data Processing** | Pandas | Clean, tabular data manipulation |
-| **Model Evaluation** | scikit-learn | Industry-standard metrics (confusion matrix, etc.) |
-| **Web Framework** | Flask | Lightweight, perfect for single-model deployment |
-| **Language** | Python 3.8+ | Rapid prototyping, ML ecosystem |
-
----
-
-## ⚡ Quick Start
-
-### 1️⃣ Clone & Install
+## Run it
 
 ```bash
 git clone https://github.com/Anirudh2007/Diabetes_Risk_Model.git
 cd Diabetes_Risk_Model
 pip install -r requirements.txt
+python train.py      # chooses the settings and writes docs/model.json
+python evaluate.py   # prints every number above and writes results.json
+python -m http.server 8000 --directory docs
 ```
 
-### 2️⃣ Get the Dataset
+Then open http://localhost:8000. Checked with Python 3.13.
 
-Download the Pima Indians Diabetes CSV from [Kaggle](https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database) and place it here:
-
-```
-Diabetes_Risk_Model/
-└── archive/
-    └── diabetes.csv
-```
-
-Or use this direct link:
-```bash
-mkdir -p archive
-wget https://raw.githubusercontent.com/jbrownlee/Datasets/master/pima-indians-diabetes.data.csv -O archive/diabetes.csv
-echo "Pregnancies,Glucose,BloodPressure,SkinThickness,Insulin,BMI,DiabetesPedigreeFunction,Age,Outcome" | cat - archive/diabetes.csv > temp && mv temp archive/diabetes.csv
-```
-
-### 3️⃣ Run Training & Evaluation
+## Run the tests
 
 ```bash
-python main.py
+python -m pytest
 ```
 
-**Output:**
-```
-════════════════════════════════════════════════════
-  DIABETES RISK PREDICTION: 8D BAYES MODEL
-════════════════════════════════════════════════════
+The page tests need Node (checked with version 22). The browser tests are skipped if Playwright is missing. To run them: `pip install playwright` and `playwright install chromium`. The tests compare the maths with scikit-learn, check that training gives the same model when the test patients are replaced with nonsense, check that JavaScript and Python agree for all 768 patients to within 0.000000001, check the game's rows and score, and check the numbers in this file against `results.json`.
 
-[1] DATA PROCESSING
-    [OK] Loaded 768 samples with 9 columns
-    [OK] Cleaned 5 zero-columns with Gaussian imputation (376 values imputed)
-    [OK] Log-transformed skewed features: ['Pregnancies', 'Insulin']
-    [OK] Validated data integrity
+## Limits
 
-[2] TRAIN-TEST SPLIT
-    [OK] Training: 538 samples (34.8% diabetic)
-    [OK] Testing:  230 samples (35.7% diabetic)
+- In these data, "diabetes" means that signs of it were found at a survey examination or in routine care. The dataset's notes do not say if that was before or after these measurements.
+- The data are 768 women of Pima heritage, aged 21 or over. The results do not carry over to other people.
+- It misses 17 of 81 cases at its own cut-off, and 34 of 81 at 50%.
+- 374 of the 768 insulin values were not measured, so they are filled in.
+- The first version of this project used the same split. In this version the fill method, the pull and the cut-off were chosen without the test patients. The choice to log two columns was kept from the first version, which looked at all patients.
 
-[3] MODEL TRAINING
-    [OK] 8D Bayes model fitted on training data
-    [OK] Prior P(Diabetic)     = 0.3480
-    [OK] Prior P(Non-Diabetic) = 0.6520
-    [OK] Covariance matrices positive definite
-      Min eigenvalue (class 0): 5.126344e-06
-      Min eigenvalue (class 1): 6.180384e-06
-
-[4] PERFORMANCE METRICS (Test Set, threshold=0.5)
-    Decision threshold: 0.5
-    Accuracy:    0.7870 (78.7%)
-    Sensitivity: 0.6522 (65.2%)
-    Specificity: 0.8636 (86.3%)
-    Precision:   0.7368 (73.7%)
-
-    Confusion Matrix:
-                        Predicted 0   Predicted 1
-      Actual 0 (Healthy)   TN=162       FP=26
-      Actual 1 (Diabetic)  FN=16        TP=26
-
-════════════════════════════════════════════════════
-  [OK] Analysis complete.
-════════════════════════════════════════════════════
-```
-
-### 4️⃣ Run Web UI
-
-```bash
-python app.py
-```
-
-Navigate to **http://localhost:5000** in your browser. Enter 8 clinical features and get instant risk prediction with a probability score.
-
----
-
-## 🔬 Deep Dive: Model Walkthrough
-
-### How Data Cleaning Works
-
-**Step 1: Gaussian Imputation**
-
-```python
-# Before: Glucose = 0 (invalid)
-# Mean of valid values: μ = 121.5
-# Imputed: Glucose = 121.5 + ε, where ε ~ N(0, 0.1)
-# Result: Realistic value respecting the data distribution
-```
-
-**Step 2: Log-Transform**
-
-```python
-# Before: Insulin distribution is right-skewed (many low values, few very high)
-# After: log(Insulin + 1) becomes approximately normal
-# Benefit: Bayes classifier assumes Gaussian-distributed features
-```
-
-**Step 3: Stratified Splitting**
-
-```python
-# Naive 70-30 split might give:
-#   Train: 100% non-diabetic (bad!)
-#   Test:  0% non-diabetic (unrepresentative)
-#
-# Stratified split ensures:
-#   Train: 34.8% diabetic (matches original)
-#   Test:  35.7% diabetic (matches original)
-#   Result: Fair evaluation
-```
-
-### How the Model Learns
-
-```python
-# For each class (Diabetic and Non-Diabetic):
-# 1. Compute mean vector μ = mean(X_class)
-# 2. Compute covariance matrix Σ = cov(X_class)
-# 3. Add regularization: Σ' = Σ + λI (ensures numerical stability)
-# 4. Verify positive definiteness via eigenvalue analysis
-
-model = BayesDiabetesClassifier()
-model.fit(X_train, y_train)  # Learns means, covariances, priors
-```
-
-### How Prediction Works
-
-```python
-# Given a patient's feature vector x = [Pregnancies, Glucose, ..., Age]:
-#
-# 1. Compute P(x | Non-Diabetic) using multivariate Gaussian PDF
-# 2. Compute P(x | Diabetic) using multivariate Gaussian PDF
-# 3. Multiply by priors: P(x, class) = P(x | class) * P(class)
-# 4. Normalize using Bayes' theorem to get P(Diabetic | x)
-# 5. If P(Diabetic | x) ≥ 0.5: classify as Diabetic, else Non-Diabetic
-
-prob = model.predict_probabilities(x_new)
-# Returns: P(Diabetic | x_new) ∈ [0, 1]
-
-label = model.predict(x_new, threshold=0.5)
-# Returns: 0 (Non-Diabetic) or 1 (Diabetic)
-```
-
-### Handling Edge Cases
-
-**Issue:** In 8D space, multivariate Gaussian PDFs can underflow to zero
-
-**Solution:** All computations use **log-space**:
-```python
-log_posterior = log_likelihood - log(normalization_constant)
-posterior = exp(log_posterior)  # Convert back at the end
-```
-
-**Issue:** Covariance matrix might be singular (non-invertible)
-
-**Solution:** Add **diagonal regularization**:
-```python
-Σ' = Σ + λI,  where λ = 1e-6
-# Guarantees all eigenvalues > 0
-```
-
----
-
-## 📁 Project Structure
+## Files
 
 ```
-Diabetes_Risk_Model/
-│
-├── README.md                    # This file
-├── LICENSE                      # MIT License
-├── requirements.txt             # Python dependencies
-├── config.py                    # Centralized configuration
-├── main.py                      # CLI: Train & evaluate
-├── app.py                       # Flask web server
-│
-├── src/                         # Core library
-│   ├── __init__.py
-│   ├── data_cleaning.py         # Data loading, imputation, transforms
-│   ├── model.py                 # BayesDiabetesClassifier
-│   └── evaluation.py            # Performance metrics
-│
-├── archive/                     # Dataset directory
-│   └── diabetes.csv             # Pima Indians Diabetes Dataset (download separately)
-│
-├── templates/                   # Flask HTML templates
-│   └── index.html               # Web UI form
-│
-└── static/                      # Static assets
-    └── style.css                # Web UI styling
+model.py            data loading, preprocessing and the classifier
+train.py            chooses the settings, fits, writes docs/model.json
+evaluate.py         test results, baselines, results.json, data for the page
+archive/            the dataset
+docs/               the web page: model.js predicts, people.js holds the drawings,
+                    game.js is the game, app.js is the rest
+tests/              the tests
 ```
 
----
+## Data
 
-## 🚀 Usage Guide
+`archive/diabetes.csv` is the Pima Indians Diabetes Database. Its original owner is the US National Institute of Diabetes and Digestive and Kidney Diseases, and Vincent Sigillito donated it in 1990. The earlier README names [Kaggle](https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database) as the source. All 768 rows match [dataset 37 on OpenML](https://www.openml.org/d/37), which lists its licence only as "Public". No fuller licence text was found, so check the terms before using the data elsewhere.
 
-### Command-Line Interface
+## Credits
 
-**Train and evaluate the model:**
+- The first version of the code was committed by Sourabh (commit `1054aa8`, branch `master`).
+- NumPy, pandas and scikit-learn. Fonts: Bowlby One and Hanken Grotesk, under the SIL Open Font License (texts in `docs/fonts`).
 
-```bash
-python main.py
-```
+## Licence
 
-This:
-1. Loads and cleans the dataset
-2. Trains the Bayesian classifier
-3. Evaluates on test set
-4. Prints all metrics and confusion matrix
-
-### Web User Interface
-
-**Start the Flask server:**
-
-```bash
-python app.py
-```
-
-**Access the app:**
-- Open http://localhost:5000 in your browser
-- Enter all 8 clinical features
-- Get instant risk prediction with probability score
-- See clinical recommendations (e.g., "Normal BMI: 18.5-24.9")
-
-**Example Input:**
-```
-Pregnancies: 6
-Glucose: 148
-Blood Pressure: 72
-Skin Thickness: 35
-Insulin: 0
-BMI: 33.6
-Diabetes Pedigree Function: 0.627
-Age: 50
-```
-
-**Output:**
-```
-Risk Score: 78.4%
-Status: Higher than average risk of diabetes
-```
-
-### Programmatic Usage (Python)
-
-```python
-import numpy as np
-from src.data_cleaning import run_cleaning_pipeline
-from src.model import BayesDiabetesClassifier
-from config import FEATURE_NAMES
-
-# Train the model
-_, X_train, X_test, y_train, y_test = run_cleaning_pipeline()
-model = BayesDiabetesClassifier()
-model.fit(X_train, y_train)
-
-# Make a prediction for a new patient
-patient_features = np.array([[6, 148, 72, 35, 0, 33.6, 0.627, 50]])
-risk_probability = model.predict_probabilities(patient_features)[0]
-print(f"Risk of diabetes: {risk_probability:.1%}")
-
-# Get model internals
-summary = model.get_model_summary()
-print(f"Prior P(Diabetic) = {summary['prior_diabetic']:.4f}")
-```
-
----
-
-## 🔍 Key Assumptions & Limitations
-
-### Model Assumptions
-
-1. **Gaussian Distribution** — We assume features follow multivariate normal distributions within each class
-   - This is approximately true after log-transform, but imperfect
-   - Non-Gaussian features may reduce model accuracy
-
-2. **Independent Features** — QDA assumes features can be described by a full covariance matrix (not identity matrix like Naive Bayes)
-   - Slight correlations between features are captured
-   - Strong correlations might cause numerical issues
-
-3. **Homogeneous Population** — Model trained on Pima Indian women
-   - May not generalize to other ethnic groups, men, or different age distributions
-   - **Not intended for clinical deployment without retraining on representative populations**
-
-### Performance Limitations
-
-1. **65% Sensitivity** — We miss ~35% of actual diabetic patients
-   - Unacceptable for screening; better for enrichment
-   - Lower decision threshold could improve, but increases false positives
-
-2. **Data Quality** — 376 zero-values had to be imputed (49% of data!)
-   - Imputation introduces noise and bias
-   - Original dataset may have measurement/recording issues
-
-3. **Temporal Drift** — Model trained on historical data (1990s)
-   - Diabetes prevalence, risk factors, and treatment may have changed
-   - Regular retraining recommended
-
-4. **Missing Features** — Dataset lacks important clinical information:
-   - HbA1c (long-term glucose control)
-   - Cholesterol/triglycerides
-   - Family history details
-   - Lifestyle factors (diet, exercise)
-
-### When NOT to Use This Model
-
-❌ Clinical diagnosis (use certified medical tests)  
-❌ High-stakes decisions without expert review  
-❌ Populations outside of women with similar demographic  
-❌ Replacing standard diagnostic criteria  
-
-### When to Use This Model
-
-✅ Research and prototyping  
-✅ Understanding Bayesian classification  
-✅ Educational purposes  
-✅ Screening enrichment (pre-filtering candidates for full testing)  
-✅ Portfolio demonstration  
-
----
-
-## 🎓 Lessons Learned
-
-### Technical Insights
-
-1. **Data quality matters more than algorithm complexity**
-   - 49% of data needed imputation; garbage in = garbage out
-   - Careful preprocessing beats fancy models
-
-2. **Bayes' theorem is surprisingly practical**
-   - Simple, interpretable, theoretically grounded
-   - No hyperparameters to tune (just decision threshold)
-
-3. **Log-space computation prevents bugs**
-   - Overflow/underflow kills probability models in high dimensions
-   - `logaddexp` saved the day multiple times
-
-4. **Regularization is essential**
-   - Without adding λI to covariance matrix, model crashed on singular matrices
-   - Small regularization (1e-6) had zero impact on performance but huge impact on stability
-
-### Project Insights
-
-1. **Configuration belongs in config.py, not scattered in code**
-   - Easy to experiment with hyperparameters
-   - Single source of truth
-
-2. **Proper module structure scales**
-   - `src/data_cleaning.py`, `src/model.py`, `src/evaluation.py` = clean separation of concerns
-   - Easy to test, easy to reuse
-
-3. **Docstrings are worth their weight in gold**
-   - Helped me understand my own code weeks later
-   - Makes collaboration possible
-
----
-
-## 🚀 Future Improvements
-
-### Short-Term (High Impact)
-
-1. **Cross-validation metrics**
-   - k-fold CV to better estimate generalization error
-   - Confidence intervals on performance metrics
-
-2. **ROC curve & AUC analysis**
-   - Visualize sensitivity/specificity trade-off across thresholds
-   - Choose optimal threshold for specific use case
-
-3. **Feature importance analysis**
-   - Which features drive predictions most?
-   - Use mutual information or feature ablation
-
-4. **Unit tests**
-   - Test data cleaning edge cases
-   - Test model on synthetic data
-   - Continuous integration
-
-### Medium-Term
-
-5. **Dataset comparison**
-   - Evaluate on other diabetes datasets
-   - Measure cross-dataset generalization
-
-6. **Alternative models**
-   - Logistic regression (simpler baseline)
-   - Random Forest (captures non-linearity)
-   - Neural network (if enough data)
-
-7. **Threshold optimization**
-   - Current 0.5 is arbitrary
-   - Optimize for business metric (sensitivity vs. specificity trade-off)
-
-8. **Web UI enhancements**
-   - Save prediction history
-   - Visualize risk factors
-   - Batch upload CSV for multiple patients
-
-### Long-Term (Production)
-
-9. **Retraining pipeline**
-   - Automated data validation
-   - Model versioning
-   - A/B testing new versions
-
-10. **Deployment**
-    - Docker containerization
-    - REST API (FastAPI)
-    - Cloud hosting (AWS/GCP)
-
-11. **Monitoring**
-    - Track prediction calibration over time
-    - Alert on model drift
-    - Feedback loop for retraining
-
----
-
-## 📚 Resources & References
-
-### Mathematical References
-
-- Bishop, C. M. (2006). *Pattern Recognition and Machine Learning*. Springer. ← Bayes' theorem, Gaussian distributions
-- Murphy, K. P. (2012). *Machine Learning: A Probabilistic Perspective*. MIT Press. ← QDA, LDA, Bayes classifiers
-- [Stanford CS229: Generative Learning](https://cs229.stanford.edu/notes2021fall/generative_models.pdf) ← QDA derivation
-
-### Practical References
-
-- UCI Machine Learning Repository: [Pima Indians Diabetes Dataset](https://archive.ics.uci.edu/ml/datasets/pima+indians+diabetes)
-- Kaggle: [Pima Indians Diabetes Database](https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database)
-- [Scikit-learn Metrics Documentation](https://scikit-learn.org/stable/modules/model_evaluation.html)
-
-### Related Projects
-
-- [sklearn.discriminant_analysis.QuadraticDiscriminantAnalysis](https://scikit-learn.org/stable/modules/generated/sklearn.discriminant_analysis.QuadraticDiscriminantAnalysis.html) ← Industry standard QDA
-- [TensorFlow Probability](https://www.tensorflow.org/probability) ← Probabilistic deep learning
-
----
-
-## 📜 License
-
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) file for details.
-
-You are free to:
-- ✅ Use commercially
-- ✅ Modify for any purpose
-- ✅ Distribute copies
-- ✅ Use privately
-
-As long as you:
-- ⚠️ Include license and copyright notice
-- ⚠️ Do not hold author liable
-
----
-
-## 🙏 Acknowledgements
-
-- **UCI Machine Learning Repository** for the Pima Indians Diabetes Dataset
-- **Open source community** for NumPy, Pandas, scikit-learn, and Flask
-- **Mathematics** — Bayes' theorem (1763), the gift that keeps giving
-
----
-
-## ❓ FAQ
-
-**Q: Why not just use sklearn's QDA?**  
-A: This project implements the model from scratch to demonstrate understanding of the underlying mathematics. For production use, sklearn's optimized version is recommended.
-
-**Q: Can I use this for medical diagnosis?**  
-A: No. This is a research/educational model. Medical diagnosis requires certified clinical tests and professional judgment.
-
-**Q: How do I improve the sensitivity?**  
-A: Lower the decision threshold below 0.5. For example, at threshold=0.4, you'll catch more diabetic patients but get more false positives.
-
-**Q: What if the dataset is missing?**  
-A: Download from [Kaggle](https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database) or use the wget command in Quick Start.
-
-**Q: Can I modify hyperparameters?**  
-A: Yes! Edit `config.py`:
-- `TEST_SIZE` — change train/test split
-- `COVARIANCE_REGULARIZATION` — adjust numerical stability
-- `DECISION_THRESHOLD` — change classification boundary
-- `RANDOM_STATE` — for reproducibility
-
----
-
-**Questions or contributions?** Open an issue or submit a pull request!
+MIT for the code. See [LICENSE](LICENSE).
